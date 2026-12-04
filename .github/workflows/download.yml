@@ -1,0 +1,43 @@
+name: X video download
+run-name: X video ${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Authorized public X video URL
+        required: true
+        type: string
+      request_id:
+        description: Request identifier
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download authorized public video
+        env:
+          VIDEO_URL: ${{ inputs.url }}
+        run: |
+          python -m pip install --upgrade yt-dlp
+          python - <<'PY'
+          import os, re, subprocess
+          from urllib.parse import urlsplit
+          u = urlsplit(os.environ['VIDEO_URL'])
+          if u.scheme != 'https' or u.netloc.lower() not in {'x.com','twitter.com','www.x.com','www.twitter.com'} or not re.fullmatch(r'/[A-Za-z0-9_]+/status/[0-9]+/?', u.path):
+              raise SystemExit('Invalid X status URL')
+          os.makedirs('output', exist_ok=True)
+          subprocess.run(['yt-dlp','--no-playlist','--max-filesize','200M','--restrict-filenames','-f','bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]','--merge-output-format','mp4','-o','output/%(id)s.%(ext)s','https://x.com'+u.path],check=True)
+          if not any(f.endswith('.mp4') for f in os.listdir('output')):
+              raise SystemExit('No MP4 produced')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x-video
+          path: output/*.mp4
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
